@@ -16,7 +16,7 @@ class T(unittest.TestCase):
         except urllib.error.HTTPError as e:
             with e: return e.code, e.read(), e.headers
     def test_pages(s):
-        s.assertEqual(s.get("/healthz")[0], 200); s.assertEqual(len(json.loads(s.get("/api/products")[1])), 3); s.assertEqual(s.get("/nope")[0], 404); s.assertEqual(s.get("/api/work?n=x")[0], 400)
+        s.assertEqual(s.get("/health")[0], 200); s.assertEqual(len(json.loads(s.get("/api/products")[1])), 3); s.assertEqual(s.get("/nope")[0], 404); s.assertEqual(s.get("/api/work?n=x")[0], 400)
     def test_cache(s):
         c, b, h = s.get("/static/a.jpg"); s.assertEqual(len(b), 2 << 20); s.assertIn("public", h["Cache-Control"]); s.assertEqual(s.get("/")[2]["Cache-Control"], "no-store")
     def test_request_cap(s): s.assertEqual(load.run(s.u + "/", 1, 25, 20)["requests"], 25)

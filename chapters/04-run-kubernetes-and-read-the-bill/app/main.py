@@ -2,6 +2,8 @@
 import hashlib
 import json
 import os
+import signal
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -32,7 +34,7 @@ class Shop(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
-        if url.path == "/healthz":
+        if url.path == "/health":
             return self.reply(200, "ok", "text/plain")
         if url.path == "/":
             return self.reply(200, f"shop version {VERSION}\n", "text/plain")
@@ -61,4 +63,5 @@ class Shop(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))  # stop at once when asked
     ThreadingHTTPServer(("", int(os.environ.get("PORT", "8080"))), Shop).serve_forever()

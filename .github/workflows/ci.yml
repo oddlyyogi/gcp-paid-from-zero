@@ -9,4 +9,4 @@ jobs:
       - run: python3 tests/test_all.py
       - run: find . -name '*.sh' -print0 | xargs -0 -n1 bash -n
       - run: python3 -c "import yaml,glob;[list(yaml.safe_load_all(open(f))) for f in glob.glob('**/*.y*ml',recursive=True)]"
-      - run: docker build -t shop app && docker run -d -p 8080:8080 shop && sleep 3 && curl -sf localhost:8080/healthz
+      - run: docker build -t shop app && docker run -d -p 8080:8080 shop && sleep 3 && curl -sf localhost:8080/health
