@@ -8,7 +8,7 @@ gcloud compute firewall-rules list --filter="network~app-net"
 gcloud compute instances create private-vm --zone=us-central1-a --machine-type=e2-medium --subnet=app-subnet --no-address --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=10GB
 gcloud compute instances list --format="table(name,status,networkInterfaces[0].accessConfigs[0].natIP:label=PUBLIC_IP)"
 gcloud compute ssh private-vm --zone=us-central1-a --tunnel-through-iap --command="hostname"
-gcloud compute firewall-rules create allow-iap-ssh --network=app-net --allow=tcp:22 --source-ranges=35.235.240.0/20
+gcloud compute firewall-rules create iap-ssh-app --network=app-net --allow=tcp:22 --source-ranges=35.235.240.0/20
 gcloud compute ssh private-vm --zone=us-central1-a --tunnel-through-iap --command="hostname"
 gcloud compute ssh private-vm --zone=us-central1-a --tunnel-through-iap --command="curl -s -m 10 -o /dev/null -w '%{http_code}\n' https://storage.googleapis.com"
 gcloud compute ssh private-vm --zone=us-central1-a --tunnel-through-iap --command="curl -s -m 10 -o /dev/null -w '%{http_code}\n' https://deb.debian.org"
@@ -42,8 +42,8 @@ ZONE=$(gcloud compute instance-groups managed list-instances web-mig --region=us
 gcloud compute ssh "$VM" --zone="$ZONE" --tunnel-through-iap --command="sudo systemctl stop nginx; systemctl is-active nginx"
 gcloud compute instance-groups managed list-instances web-mig --region=us-central1
 gcloud compute ssh private-vm --zone=us-central1-a --tunnel-through-iap --command="for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -m 5 http://$ILB/; done | sort | uniq -c"
-gcloud compute instance-groups managed wait-until web-mig --stable --region=us-central1
-gcloud compute operations list --filter="operationType~compute.instances.repair" --format="table(operationType,status,insertTime.date())"
+until [ "$(gcloud compute backend-services get-health web-be --region=us-central1 --format='value(status.healthStatus[].healthState)')" = 'HEALTHY;HEALTHY' ]; do sleep 15; done; echo both healthy
+gcloud compute operations list --filter="operationType~compute.instances.repair AND insertTime>-PT1H" --format="table(operationType,status,insertTime.date())"
 gcloud compute instance-groups managed set-autoscaling web-mig --region=us-central1 --min-num-replicas=2 --max-num-replicas=3 --target-cpu-utilization=0.6 --cool-down-period=60
 bash burn.sh
 gcloud compute instance-groups managed describe web-mig --region=us-central1 --format="value(targetSize)"
@@ -54,6 +54,6 @@ gcloud compute instance-groups managed delete web-mig --region=us-central1 --qui
 gcloud compute instance-templates delete web-tmpl --quiet && gcloud compute health-checks delete web-hc --region=us-central1 --quiet
 gcloud compute routers nats delete app-nat --router=app-router --region=us-central1 --quiet && gcloud compute routers delete app-router --region=us-central1 --quiet
 gcloud compute instances delete private-vm --zone=us-central1-a --quiet
-gcloud compute firewall-rules delete allow-hc allow-iap-ssh --quiet && gcloud compute networks subnets delete app-subnet --region=us-central1 --quiet && gcloud compute networks delete app-net --quiet
+gcloud compute firewall-rules delete allow-hc iap-ssh-app --quiet && gcloud compute networks subnets delete app-subnet --region=us-central1 --quiet && gcloud compute networks delete app-net --quiet
 gcloud compute instances list && gcloud compute forwarding-rules list && gcloud compute routers list
 gcloud compute disks list

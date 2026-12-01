@@ -22,11 +22,13 @@ gcloud compute forwarding-rules create shop-443 --global --load-balancing-scheme
 gcloud compute forwarding-rules create shop-80 --global --load-balancing-scheme=EXTERNAL_MANAGED --address=shop-ip --target-http-proxy=shop-http --ports=80
 gcloud compute ssl-certificates describe shop-cert --global --format="value(managed.status)"
 until [ "$(gcloud compute ssl-certificates describe shop-cert --global --format='value(managed.status)')" = ACTIVE ]; do sleep 30; done; echo ACTIVE
-curl -s "https://$NAME/"
-curl -s "https://$NAME/api/products"; echo
+until curl -s -o /dev/null "https://$NAME/"; do sleep 20; done; echo ready
+curl -s --retry 5 --retry-all-errors "https://$NAME/"
+curl -s --retry 5 --retry-all-errors "https://$NAME/api/products"; echo
 curl -s -D - -o /dev/null "http://$NAME/" | grep -i -E "^(http|cache-control|age|location)"
-curl -s -o /dev/null -w "%{http_code} %{size_download} %{time_total}\n" "https://$NAME/static/lamp.jpg"
+curl -s --retry 5 --retry-all-errors -o /dev/null -w "%{http_code} %{size_download} %{time_total}\n" "https://$NAME/static/lamp.jpg"
 gcloud compute backend-services update shop-be --global --enable-cdn --cache-mode=CACHE_ALL_STATIC --default-ttl=3600 --max-ttl=86400 --client-ttl=3600
+until curl -s -D - -o /dev/null "https://$NAME/static/lamp.jpg" | grep -qi "^age:"; do sleep 15; done; echo cached
 for i in 1 2 3 4; do curl -s -D - -o /dev/null "https://$NAME/static/lamp.jpg" | grep -i -E "^(http|cache-control|age|location)"; sleep 3; done
 curl -s -o /dev/null -w "%{http_code} %{size_download} %{time_total}\n" "https://$NAME/static/lamp.jpg"
 curl -s -D - -o /dev/null "https://$NAME/api/products" | grep -i -E "^(http|cache-control|age|location)"
@@ -38,7 +40,8 @@ gcloud compute security-policies rules create 1000 --security-policy=shop-armor 
 gcloud compute security-policies rules create 1100 --security-policy=shop-armor --expression="evaluatePreconfiguredWaf('xss-v33-stable')" --action=deny-403
 gcloud compute security-policies rules create 2000 --security-policy=shop-armor --src-ip-ranges='*' --action=throttle --rate-limit-threshold-count=100 --rate-limit-threshold-interval-sec=60 --conform-action=allow --exceed-action=deny-429 --enforce-on-key=IP
 gcloud compute backend-services update shop-be --global --security-policy=shop-armor
-sleep 120; curl -s -o /dev/null -w "%{http_code}\n" -G --data-urlencode "id=1' OR '1'='1" "https://$NAME/api/products"
+until [ "$(curl -s -o /dev/null -w "%{http_code}\n" -G --data-urlencode "id=1' OR '1'='1" "https://$NAME/api/products")" != 200 ] && [ "$(curl -s -o /dev/null -w "%{http_code}\n" -G --data-urlencode "q=<script>alert(1)</script>" "https://$NAME/api/products")" != 200 ]; do sleep 20; done; echo changed
+curl -s -o /dev/null -w "%{http_code}\n" -G --data-urlencode "id=1' OR '1'='1" "https://$NAME/api/products"
 curl -s -o /dev/null -w "%{http_code}\n" -G --data-urlencode "q=<script>alert(1)</script>" "https://$NAME/api/products"
 curl -s -o /dev/null -w "%{http_code}\n" "https://$NAME/api/products"
 gcloud compute instances create load --zone=us-central1-a --machine-type=e2-standard-2 --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=10GB --max-run-duration=6h --instance-termination-action=DELETE
